@@ -1,0 +1,30 @@
+# Самостоятельный запуск миграций:
+#   docker compose -f docker-compose.migrations.yml run --rm migrate
+# Использует сеть и настройки БД из основного docker-compose.yml (общий .env),
+# не поднимает собственный PostgreSQL и не устанавливает Poetry в контейнер.
+name: queue
+
+services:
+  migrate:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: migrations
+    env_file:
+      - .env
+    networks:
+      - queue_net
+    command:
+      - sh
+      - -c
+      - |
+        until python -c 'import os, socket, urllib.parse; u = urllib.parse.urlparse(os.environ["DATABASE_URL"]); socket.create_connection((u.hostname, u.port or 5432), 2)' 2>/dev/null; do
+          echo "Ожидание PostgreSQL..."
+          sleep 1
+        done
+        exec alembic upgrade head
+
+networks:
+  queue_net:
+    external: true
+    name: queue_net

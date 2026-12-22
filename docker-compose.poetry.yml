@@ -1,0 +1,17 @@
+# Управление зависимостями Poetry в контейнере (на хост Poetry не ставится):
+#   docker compose -f docker-compose.poetry.yml run --rm poetry lock
+#   docker compose -f docker-compose.poetry.yml run --rm poetry check --lock
+#   docker compose -f docker-compose.poetry.yml run --rm poetry export --format requirements.txt --output requirements.lock
+#   docker compose -f docker-compose.poetry.yml run --rm poetry add <пакет>
+#   docker compose -f docker-compose.poetry.yml run --rm poetry update
+name: queue
+
+services:
+  poetry:
+    build:
+      context: ./backend
+      target: poetry
+    working_dir: /src
+    network_mode: none
+    volumes:
+      - ./backend:/src

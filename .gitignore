@@ -1,0 +1,15 @@
+# Окружение и секреты
+.env
+.venv/
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Frontend
+node_modules/
+dist/
+
+# IDE
+.idea/

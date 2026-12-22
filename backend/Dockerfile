@@ -1,0 +1,50 @@
+# syntax=docker/dockerfile:1
+
+# Зависимости фиксируются в poetry.lock; requirements.lock получается из него
+# командой `poetry export -f requirements.txt --output requirements.lock`
+# в одноразовом инструментальном контейнере. Poetry не ставится в образы приложения.
+# Инструментальный таргет только для управления зависимостями:
+#   docker compose -f docker-compose.poetry.yml run --rm poetry <команда>
+# Не наследуется образами приложения и миграций.
+FROM python:3.12-slim AS poetry
+
+ENV PIP_NO_CACHE_DIR=1 \
+    PIP_DEFAULT_TIMEOUT=120 \
+    PIP_RETRIES=10 \
+    POETRY_VIRTUALENVS_CREATE=false \
+    POETRY_NO_INTERACTION=1
+
+RUN pip install --no-cache-dir "poetry>=2,<3" "poetry-plugin-export>=1.9,<2"
+
+WORKDIR /src
+
+ENTRYPOINT ["poetry"]
+
+FROM python:3.12-slim AS deps
+
+ENV PIP_NO_CACHE_DIR=1 \
+    VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH"
+
+RUN python -m venv /opt/venv
+COPY requirements.lock /tmp/requirements.lock
+RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements.lock
+
+FROM python:3.12-slim AS runtime
+
+ENV VIRTUAL_ENV=/opt/venv \
+    PATH="/opt/venv/bin:$PATH" \
+    PYTHONUNBUFFERED=1 \
+    PYTHONDONTWRITEBYTECODE=1
+
+COPY --from=deps /opt/venv /opt/venv
+
+WORKDIR /app
+COPY app ./app
+
+EXPOSE 8000
+CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+# Отдельный таргет для контейнера миграций (docker-compose.migrations.yml).
+# На этапе 4 здесь появятся COPY alembic.ini и COPY migrations.
+FROM runtime AS migrations
