@@ -24,6 +24,10 @@ class RequestService:
         await self._session.refresh(created)
         return created
 
+    async def delete(self, row: RequestRow) -> None:
+        await self._repo.delete(row)
+        await self._session.commit()
+
     async def get(self, request_id: UUID) -> RequestRow | None:
         return await self._repo.get(request_id)
 

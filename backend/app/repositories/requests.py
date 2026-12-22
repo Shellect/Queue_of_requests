@@ -20,6 +20,10 @@ class RequestRepository:
     async def get(self, request_id: UUID) -> RequestRow | None:
         return await self._session.get(RequestRow, request_id)
 
+    async def delete(self, row: RequestRow) -> None:
+        await self._session.delete(row)
+        await self._session.flush()
+
     async def list(
         self,
         *,

@@ -1,11 +1,12 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db import get_session
 from app.domain.status import RequestStatus
+from app.queue import QueuePort, QueueUnavailable
 from app.schemas import RequestCreate, RequestListResponse, RequestRead
 from app.services.requests import RequestService
 
@@ -14,9 +15,28 @@ router = APIRouter(prefix="/api/requests", tags=["requests"])
 SessionDep = Annotated[AsyncSession, Depends(get_session)]
 
 
+def get_queue(request: Request) -> QueuePort:
+    return request.app.state.queue
+
+
+QueueDep = Annotated[QueuePort, Depends(get_queue)]
+
+
 @router.post("", response_model=RequestRead, status_code=status.HTTP_201_CREATED)
-async def create_request(payload: RequestCreate, session: SessionDep) -> RequestRead:
-    created = await RequestService(session).create(payload)
+async def create_request(
+    payload: RequestCreate, session: SessionDep, queue: QueueDep
+) -> RequestRead:
+    service = RequestService(session)
+    created = await service.create(payload)
+    try:
+        await queue.enqueue(created.id)
+    except QueueUnavailable:
+        # Компенсирующий откат: запись без задачи оставлять нельзя.
+        await service.delete(created)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Сервис временно недоступен",
+        )
     return RequestRead.model_validate(created)
 
 
