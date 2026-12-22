@@ -77,6 +77,9 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    # Образ runtime проверяет GET /health на :8000; воркер HTTP не слушает.
+    healthcheck:
+      disable: true
     networks:
       - queue_net
 

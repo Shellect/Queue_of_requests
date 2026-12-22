@@ -213,7 +213,7 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 - Пул ARQ создаётся в lifespan API и закрывается через `aclose()`.
 - Проверка: после `POST` в Redis есть `arq:job:{id}` и очередь `arq:queue`; повторный enqueue того же id оставляет одну задачу; при остановленном Redis `POST` → 503, число строк в списке не растёт.
 
-### Этап 6. Воркер
+### Этап 6. Воркер ✅ выполнено
 
 Результат: задача 2–5 секунд переводит обращение в `done` или, после последней попытки, в `failed` с причиной в базе и в логе.
 
@@ -225,6 +225,14 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 6. Успех завершать переходом в `done`.
 7. При ошибке, пока попытка не последняя, поднимать `Retry(defer=2**job_try)` и оставлять `processing`.
 8. На последней попытке писать `failed`, текст ошибки в `error_reason` и `logger.exception` с id обращения.
+
+Фактическая реализация и решения:
+- Воркер — `backend/app/worker.py`, команда compose уже была `arq app.worker.WorkerSettings`. `max_tries` и Redis URL читаются из окружения.
+- Задача блокирует строку `FOR UPDATE`, вызывает `RequestLifecycle.start_processing()`, при первом захвате коммитит `processing` до паузы. Повторная доставка при `processing` продолжает ту же строку. `done`/`failed` — выход без изменений.
+- Пауза — `random.uniform(WORK_MIN_SECONDS, WORK_MAX_SECONDS)`. Полезная работа вынесена в `perform_work()`, чтобы тесты могли подменить сон и падение без секретного поля API.
+- Ошибка до последней попытки: `Retry(defer=2**job_try)`, статус остаётся `processing`. На последней: `failed`, `error_reason` = текст исключения, `logger.exception` с id.
+- У образа runtime есть HEALTHCHECK на `:8000`, воркер HTTP не слушает, поэтому в compose для `worker` healthcheck отключён.
+- Проверка: новое обращение через API стало `done` за паузу 2–5 с; последняя попытка с подменённым `perform_work` дала `failed` и причину; повторный запуск не создал вторую строку и не сменил терминальный статус; `job_try=1` поднял `Retry defer 2.00s` и оставил `processing`.
 
 ### Этап 7. Интерфейс
 
