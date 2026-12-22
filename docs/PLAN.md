@@ -158,7 +158,7 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 - HTTP и воркер будут вызывать `RequestLifecycle` (`backend/app/services/lifecycle.py`), а не матрицу напрямую.
 - Проверка: в контейнере `queue-api:dev` прогнаны разрешённые переходы, продолжение `processing`, пропуск терминальных статусов и матрица запрещённых пар; запрещённый переход не меняет строку.
 
-### Этап 3. HTTP API
+### Этап 3. HTTP API ✅ выполнено
 
 Результат: три ручки из задания отвечают нужными кодами, схема видна на `/docs`.
 
@@ -169,6 +169,14 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 5. `GET /api/requests/{id}`: карточка или 404.
 6. Подключить обработчик `InvalidTransition` → 409.
 7. Проверить, что пути есть в `/openapi.json`.
+
+Фактическая реализация и решения:
+- Схемы в `backend/app/schemas.py`: на создание принимаются только `title` (1–200 после trim) и `description` (до 5000, по умолчанию пустая строка). Лишние поля, включая `status`, дают 422 (`extra="forbid"`). Описание необязательно: в плане пустым считается только заголовок.
+- Маршруты `/api/requests` в `backend/app/api/requests.py`. Список фильтруется по `status`, `limit` по умолчанию 20 и не больше 100, сортировка `created_at DESC`.
+- Для async SQLAlchemy добавлен `greenlet` в Poetry/`requirements.lock`: без него `create_async_engine` не работает.
+- До Alembic схема временно поднималась через `Base.metadata.create_all` в lifespan; на этапе 4 это будет снято.
+- Обработчик `InvalidTransition` возвращает 409. Публичной ручки смены статуса нет: клиент не может перепрыгнуть очередь.
+- Проверка на стенде: `POST` → 201 и `queued`; пустой/длинный title и лишнее поле → 422; список, фильтр `queued`/`done`, карточка, 404; `limit=101` → 422; пути есть в `/openapi.json`; обработчик отдаёт 409.
 
 ### Этап 4. Миграция PostgreSQL
 
