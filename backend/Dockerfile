@@ -62,3 +62,17 @@ WORKDIR /app
 COPY alembic.ini ./alembic.ini
 COPY migrations ./migrations
 USER app
+
+# Локальный таргет для pytest: runtime + dev-зависимости, тесты и Alembic.
+# В production-образ api/worker не входит. Команда прогона:
+#   docker compose run --rm api pytest
+FROM runtime AS test
+
+USER root
+COPY requirements-dev.lock /tmp/requirements-dev.lock
+RUN pip install --no-cache-dir --require-hashes -r /tmp/requirements-dev.lock
+COPY alembic.ini ./alembic.ini
+COPY migrations ./migrations
+COPY pytest.ini ./pytest.ini
+COPY tests ./tests
+USER app

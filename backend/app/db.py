@@ -1,3 +1,4 @@
+import os
 from collections.abc import AsyncIterator
 
 from sqlalchemy.ext.asyncio import (
@@ -7,6 +8,7 @@ from sqlalchemy.ext.asyncio import (
     create_async_engine,
 )
 from sqlalchemy.orm import DeclarativeBase
+from sqlalchemy.pool import NullPool
 
 from app.config import get_settings
 
@@ -22,7 +24,11 @@ _session_factory: async_sessionmaker[AsyncSession] | None = None
 def get_engine() -> AsyncEngine:
     global _engine
     if _engine is None:
-        _engine = create_async_engine(get_settings().DATABASE_URL, pool_pre_ping=True)
+        engine_kwargs: dict = {"pool_pre_ping": True}
+        # В тестах пул нельзя переиспользовать между циклами событий pytest/TestClient.
+        if os.getenv("TESTING") == "1":
+            engine_kwargs = {"poolclass": NullPool}
+        _engine = create_async_engine(get_settings().DATABASE_URL, **engine_kwargs)
     return _engine
 
 

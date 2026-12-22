@@ -271,7 +271,7 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 - `web` ждёт healthy API, раздаёт SPA и проксирует `/api` на `api:8000`. Браузер открывает только `http://localhost:8080`.
 - Проверка: все пять сервисов подняты; `GET http://localhost:8080/` → 200; статика `/assets/...` → 200; `POST/GET` через nginx → 201 и затем `done`; `/docs` на порту 8000 → 200.
 
-### Этап 9. Тесты
+### Этап 9. Тесты ✅ выполнено
 
 Результат: три обязательных теста проходят командой `docker compose run --rm api pytest`. Сон воркера в тестах выключен через env.
 
@@ -280,6 +280,13 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 3. `test_worker_error.py`: падение на последней попытке ставит `failed` и непустую причину; повторный запуск не создаёт вторую строку; терминальный статус не меняется.
 4. `test_api_integration.py`: создание, 422, список с фильтром и пагинацией, карточка, 404. Порт очереди подменён, брокер не участвует.
 5. Убедиться, что в репозитории по-прежнему одна миграция.
+
+Фактическая реализация и решения:
+- Фикстура в `backend/tests/conftest.py` создаёт БД `queue_test` в том же Postgres, переключает `DATABASE_URL` и вызывает `alembic upgrade head`. Сон обнуляется через `WORK_MIN_SECONDS=0` и `WORK_MAX_SECONDS=0`.
+- Чтобы `docker compose run --rm api pytest` работал буквально, локальный override собирает `api` таргетом `test`: runtime + `requirements-dev.lock` (pytest, pytest-asyncio, httpx) + тесты и Alembic. Production-образ остаётся таргетом `runtime` без pytest.
+- HTTP-тесты ходят через `httpx.AsyncClient`, порт очереди подменён `FakeQueue`. Для 409 тест поднимает временный маршрут, который бросает `InvalidTransition`: публичной ручки смены статуса нет.
+- В тестах engine работает с `NullPool` (`TESTING=1`), иначе asyncpg-соединения переживают смену цикла событий.
+- Проверка: `docker compose run --rm api pytest -q` → `28 passed`. В `backend/migrations/versions` одна ревизия `0001_create_requests`.
 
 ### Этап 10. README и приёмка
 

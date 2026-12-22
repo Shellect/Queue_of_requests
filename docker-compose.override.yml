@@ -7,9 +7,17 @@ name: queue
 
 services:
   api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: test
     command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
     volumes:
       - ./backend/app:/app/app:ro
+      - ./backend/tests:/app/tests:ro
+      - ./backend/alembic.ini:/app/alembic.ini:ro
+      - ./backend/migrations:/app/migrations:ro
+      - ./backend/pytest.ini:/app/pytest.ini:ro
 
   worker:
     volumes:
