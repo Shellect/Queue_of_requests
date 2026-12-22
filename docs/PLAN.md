@@ -1,6 +1,6 @@
 # Очередь обращений
 
-Сервис с нуля: FastAPI + PostgreSQL + ARQ/Redis + React. Один `docker compose up` поднимает API, БД, Redis, воркер и интерфейс; миграции запускаются отдельным `docker-compose.migrations.yml`.
+Сервис с нуля: FastAPI + PostgreSQL + ARQ/Redis + React. Один `docker compose up` поднимает API, БД, Redis, воркер и интерфейс; миграции запускаются отдельным `docker-compose.migrations.yml`, демо-фикстуры — отдельным `docker-compose.fixtures.yml`.
 
 Стек выбран так, чтобы OpenAPI, ретраи и один `docker compose up` получились без лишней обвязки:
 
@@ -55,6 +55,8 @@ sequenceDiagram
 
 `updated_at` обновляется в сервисе при каждой смене статуса. Миграция запускается отдельно (`docker compose -f docker-compose.migrations.yml run --rm migrate`), затем стартует API (`uvicorn`). Отдельных ручных миграций нет.
 
+Демо-данные живут отдельно от схемы: `backend/fixtures/requests.json` и загрузчик `python -m app.load_fixtures`. Это статический снимок для UI, не Alembic-ревизия.
+
 ## Очередь и воркер
 
 При создании API кладёт задачу `process_request(request_id)` с `job_id=str(id)`, поэтому повторный enqueue того же id не плодит вторую задачу.
@@ -88,13 +90,14 @@ Nginx в контейнере `web` раздаёт сборку и прокси�
 - Образ API общий для `api` и `worker`, команда воркера другая.
 - Пароль БД и URL только из переменных, значения для локального стенда — в `.env.example` (`postgres` / `postgres` как стендовые, не боевые секреты). `.env` в `.gitignore`.
 - `docker compose up --build` поднимает сервисы; миграция выполняется отдельным `docker-compose.migrations.yml` до старта API, воркер ждёт Redis и БД.
+- Демо-обращения загружаются отдельно: `docker compose -f docker-compose.fixtures.yml run --rm fixtures`. В основной `up` они не входят.
 
 Порты: UI `8080`, API `8000`, Postgres `5432`, Redis `6379`.
 
 ### Docker: принятые решения
 
-- Единственный Dockerfile — `backend/Dockerfile` (контекст сборки `./backend`), таргеты `poetry`, `deps`, `runtime`, `migrations`. Корневой `Dockerfile` удалён как дубликат и не использовался compose-файлами.
-- `runtime` работает от непривилегированного пользователя `app` и содержит `HEALTHCHECK` на `GET /health`; в `docker-compose.yml` healthcheck не дублируется. Таргет `migrations` наследует `runtime` и на время миграций переключается на `root`.
+- Единственный Dockerfile — `backend/Dockerfile` (контекст сборки `./backend`), таргеты `poetry`, `deps`, `runtime`, `migrations`, `fixtures`, `test`. Корневой `Dockerfile` удалён как дубликат и не использовался compose-файлами.
+- `runtime` работает от непривилегированного пользователя `app` и содержит `HEALTHCHECK` на `GET /health`; в `docker-compose.yml` healthcheck не дублируется. Таргеты `migrations` и `fixtures` наследуют `runtime`. Для копирования файлов они временно переключаются на `root`.
 - `docker-compose.yml` — production-вариант: код зашивается в образ через `COPY app ./app`, исходники в `api` и `worker` не монтируются.
 - `docker-compose.override.yml` — локальная разработка, подхватывается автоматически при `docker compose up`: монтируется только `./backend/app:/app/app:ro`, поэтому `Dockerfile`, `pyproject.toml`, `poetry.lock` и `requirements.lock` не попадают в `/app`, а `/opt/venv` не перекрывается. Для `api` включается `uvicorn --reload`; воркер ARQ после правок перезапускается вручную. Production-запуск — явно с `-f`: `docker compose -f docker-compose.yml up --build -d`.
 - Отдельного Dockerfile для nginx нет: сервис `web` использует `nginx:alpine` и монтирует `frontend/nginx.conf` и собранный `frontend/dist` (read-only). Сборка фронтенда выполняется на хосте до запуска.
@@ -111,12 +114,12 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 
 ## README
 
-`README.md` на русском, четыре блока из задания:
+`README.md` на русском. Кроме четырёх блоков из задания в нём есть архитектура, стек, зависимости, миграции, фикстуры и скриншоты:
 
-- запуск (`docker compose up --build`, тесты, `/docs`)
-- решения: ARQ вместо Celery, polling вместо websocket, статус меняет только воркер, один составной индекс, идемпотентность через `job_id` и `FOR UPDATE`
+- запуск (`docker compose up --build`, отдельная миграция, отдельная загрузка фикстур, тесты, `/docs`)
+- решения: ARQ вместо Celery, polling вместо websocket, статус меняет только воркер, один составной индекс, идемпотентность через `job_id` и `FOR UPDATE`, фикстуры отдельно от старта стенда
 - не вошло и почему: аутентификация, websocket, метрики, выкладка не на localhost
-- что сделано с ИИ (реализация в Cursor) и как проверено: pytest, `docker compose up`, ручной сценарий в браузере (создать обращение, дождаться `done`, отдельно убедиться в `failed`)
+- что сделано с ИИ (реализация в Cursor) и как проверено: pytest, `docker compose up`, загрузка фикстур, ручной сценарий в браузере (создать обращение, дождаться `done`, отдельно убедиться в `failed`)
 
 ## Этапы
 
@@ -303,3 +306,21 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 - Для ручной проверки `failed` добавлен стендовый флаг `WORKER_FORCE_ERROR` (по умолчанию `false`). Это переменная окружения воркера, не поле API.
 - В `frontend/nginx.conf` имя `api` резолвится через Docker DNS при каждом запросе: после recreate контейнера API nginx больше не держит старый IP.
 - Проверка: `docker compose run --rm api pytest -q` → 28 passed. Через nginx создано обращение, за ~8 с оно стало `done`. С `WORKER_FORCE_ERROR=true` обращение после ретраев стало `failed` с причиной. Headless Edge открыл `http://localhost:8080`: форма, фильтры, карточки `done`/`failed` с причиной. При остановленном API UI показал «Не удалось загрузить обращения». Фильтры `queued`/`processing` на стенде дали пустую выборку (`total=0`). Пауза воркера на стенде оставалась 2–5 с.
+- Позже README дополнен архитектурой, обоснованием стека, зависимостями, миграциями и скриншотами `docs/screenshots/`.
+
+### Фикстуры и отдельное развёртывание ✅ выполнено
+
+Результат: после миграции отдельная команда загружает демо-обращения всех статусов. Повторный запуск обновляет те же строки и не увеличивает `total`. Новое обращение через API создаётся отдельно.
+
+1. Добавить `backend/fixtures/requests.json` со статическими обращениями всех статусов и фиксированными UUID.
+2. Реализовать идемпотентный upsert-загрузчик `python -m app.load_fixtures` без постановки в Redis.
+3. Добавить таргет `fixtures` в Dockerfile и `docker-compose.fixtures.yml` для отдельного запуска.
+4. Описать фикстуры в README и проверить загрузку и повторный запуск на стенде.
+
+Фактическая реализация и решения:
+- Seed в проекте не было. Для UI нужен снимок всех статусов, включая `queued` и `processing`. Если ставить эти строки в Redis, воркер сразу переведёт их в `done` или `failed`, и снимок пропадёт. Поэтому загрузчик пишет только в PostgreSQL и не вызывает `enqueue`.
+- Набор: восемь русскоязычных обращений, по два на каждый статус, UUID `11111111-1111-4111-8111-111111111101` … `108`. У `failed` непустой `error_reason`, у остальных статусов причина пустая. Даты фиксированы на 2026-12-22.
+- Повторный запуск идемпотентный: `INSERT ... ON CONFLICT (id) DO UPDATE` обновляет только фикстурные строки по фиксированному `id` и не трогает обращения, созданные через API.
+- Загрузчик читает `DATABASE_URL` через настройки приложения, проверяет, что таблица `requests` уже есть, и завершается ошибкой, если миграция ещё не выполнена. Схема по-прежнему накатывается одной ревизией Alembic: фикстуры не стали data-миграцией.
+- Развёртывание по образцу миграций: таргет `fixtures` = `runtime` + `COPY fixtures`, файл `docker-compose.fixtures.yml`, внешняя сеть `queue_net`, общий `.env`, ожидание PostgreSQL. Фикстуры не входят в `docker-compose.yml` и не стартуют вместе с API.
+- Проверка на стенде: после migrate и fixtures `GET /api/requests` вернул демо-строки всех статусов, `total` вырос с 12 до 20. Повторный `run --rm fixtures` оставил `total=20`. `POST /api/requests` создал отдельную заявку, она стала `done`, `total=21`. Демо-строки `queued` и `processing` после этого не сдвинулись. Headless Edge на `http://localhost:8080` показал демо-карточки, включая `failed` с причиной ошибки.

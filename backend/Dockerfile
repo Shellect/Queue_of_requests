@@ -63,6 +63,14 @@ COPY alembic.ini ./alembic.ini
 COPY migrations ./migrations
 USER app
 
+# Отдельный таргет для загрузки демо-фикстур (docker-compose.fixtures.yml).
+FROM runtime AS fixtures
+
+USER root
+WORKDIR /app
+COPY fixtures ./fixtures
+USER app
+
 # Локальный таргет для pytest: runtime + dev-зависимости, тесты и Alembic.
 # В production-образ api/worker не входит. Команда прогона:
 #   docker compose run --rm api pytest

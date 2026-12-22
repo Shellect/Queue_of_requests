@@ -1,0 +1,31 @@
+# Самостоятельный запуск фикстур:
+#   docker compose -f docker-compose.fixtures.yml run --rm fixtures
+# Использует сеть и настройки БД из основного docker-compose.yml (общий .env),
+# не поднимает собственный PostgreSQL и не ставит задачи в Redis.
+# Сначала должны быть выполнены миграции.
+name: queue
+
+services:
+  fixtures:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+      target: fixtures
+    env_file:
+      - .env
+    networks:
+      - queue_net
+    command:
+      - sh
+      - -c
+      - |
+        until python -c 'import os, socket, urllib.parse; u = urllib.parse.urlparse(os.environ["DATABASE_URL"]); socket.create_connection((u.hostname, u.port or 5432), 2)' 2>/dev/null; do
+          echo "Ожидание PostgreSQL..."
+          sleep 1
+        done
+        exec python -m app.load_fixtures
+
+networks:
+  queue_net:
+    external: true
+    name: queue_net
