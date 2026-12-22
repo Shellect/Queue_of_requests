@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     WORK_MIN_SECONDS: float = 2.0
     WORK_MAX_SECONDS: float = 5.0
     MAX_TRIES: int = 3
+    # Стендовый переключатель для ручной проверки failed: не поле API.
+    WORKER_FORCE_ERROR: bool = False
 
 
 @lru_cache

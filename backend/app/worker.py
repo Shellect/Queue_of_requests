@@ -39,6 +39,8 @@ def _apply_domain(row: RequestRow, request: Request) -> None:
 async def perform_work(request_id: UUID) -> None:
     """Полезная работа задачи. В тестах подменяется, чтобы сымитировать падение."""
 
+    if get_settings().WORKER_FORCE_ERROR:
+        raise RuntimeError("Принудительная ошибка воркера (WORKER_FORCE_ERROR)")
     return None
 
 
