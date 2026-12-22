@@ -5,18 +5,13 @@ from fastapi.responses import JSONResponse
 
 from app.api.requests import router as requests_router
 from app.config import get_settings
-from app.db import Base, dispose_engine, get_engine
+from app.db import dispose_engine
 from app.domain.exceptions import InvalidTransition
-from app.orm import RequestRow  # noqa: F401  — регистрирует таблицу в metadata
 
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    get_settings()  # проверяем конфиг при старте
-    # Временная схема до этапа 4: таблицы создаются из metadata.
-    # После Alembic create_all будет убран, схема останется только в миграции.
-    async with get_engine().begin() as connection:
-        await connection.run_sync(Base.metadata.create_all)
+    get_settings()  # проверяем конфиг при старте; схема накатывается Alembic отдельно
     yield
     await dispose_engine()
 

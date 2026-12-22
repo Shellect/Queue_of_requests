@@ -178,7 +178,7 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 - Обработчик `InvalidTransition` возвращает 409. Публичной ручки смены статуса нет: клиент не может перепрыгнуть очередь.
 - Проверка на стенде: `POST` → 201 и `queued`; пустой/длинный title и лишнее поле → 422; список, фильтр `queued`/`done`, карточка, 404; `limit=101` → 422; пути есть в `/openapi.json`; обработчик отдаёт 409.
 
-### Этап 4. Миграция PostgreSQL
+### Этап 4. Миграция PostgreSQL ✅ выполнено
 
 Результат: `alembic upgrade head` на пустой базе создаёт таблицу и индекс. Других ревизий нет.
 
@@ -187,6 +187,14 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 3. Добавить индекс `(status, created_at DESC)`.
 4. Обновлять `updated_at` в сервисе при каждой смене статуса.
 5. Прогнать миграцию на чистой базе и убедиться, что повторный запуск ничего не меняет.
+
+Фактическая реализация и решения:
+- Alembic читает `DATABASE_URL` из настроек приложения (`backend/migrations/env.py`), а не из `alembic.ini`. Используется async engine + asyncpg, отдельный sync-драйвер не добавлялся.
+- Одна ревизия `0001_create_requests`: enum `request_status`, таблица `requests`, `timestamptz` с `now()`, индекс `ix_requests_status_created_at (status, created_at DESC)`.
+- `create_all` убран из lifespan API: схема появляется только после `docker compose -f docker-compose.migrations.yml run --rm migrate`.
+- `updated_at` меняется в `change_status()` при каждом разрешённом переходе; повторный `processing → processing` поле не трогает.
+- Таргет `migrations` в `backend/Dockerfile` копирует `alembic.ini` и `migrations`.
+- Проверка: на пустом томе Postgres миграция создала таблицу, enum и индекс; повторный `upgrade head` оставил одну строку в `alembic_version`; `POST /api/requests` после миграции вернул 201. Других ревизий нет.
 
 ### Этап 5. Постановка в очередь
 
