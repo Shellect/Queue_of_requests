@@ -139,7 +139,7 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 - `backend/app/config.py`: настройки читаются строго из окружения (`env_file=None`), `DATABASE_URL` и `REDIS_URL` обязательны; `backend/app/main.py`: `lifespan` проверяет конфиг без подключения к БД/Redis, отдаёт `GET /health`.
 - Проверка: `poetry check --lock`, `poetry export` совпадает с `requirements.lock`, сборка таргетов `runtime` и `migrations`, `GET /health` → `200 {"status": "ok"}` без CORS-заголовков, ошибка валидации при отсутствии `DATABASE_URL`, Poetry отсутствует в образах `runtime`/`migrations`.
 
-### Этап 2. Домен обращений
+### Этап 2. Домен обращений ✅ выполнено
 
 Результат: смена статуса идёт через одну функцию, недопустимый переход нельзя выполнить.
 
@@ -149,6 +149,14 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 4. Любой другой переход завершать доменной ошибкой `InvalidTransition`.
 5. Повторную доставку при статусе `processing` считать продолжением той же строки, а не новым переходом и не второй записью.
 6. Для `done` и `failed` не менять строку.
+
+Фактическая реализация и решения:
+- Статусы — `enum.StrEnum` в `backend/app/domain/status.py`: значения совпадают со строками API и будущего PostgreSQL enum.
+- Модель на этом этапе — dataclass `backend/app/domain/models.py`, без SQLAlchemy: хранение появится на этапе 4, а правила переходов проверяются без БД.
+- Единственная функция смены статуса — `change_status()` в `backend/app/domain/transitions.py`. Матрица `ALLOWED_TRANSITIONS` содержит только `queued → processing`, `processing → done`, `processing → failed`. Любая другая пара, включая переход в тот же статус кроме `processing → processing`, поднимает `InvalidTransition`. При успехе обновляется `updated_at`; для `failed` пишется `error_reason`, для остальных целевых статусов причина очищается.
+- Повторная доставка: `processing → processing` в `change_status()` — no-op без смены `updated_at`. Воркерский вход `prepare_processing()` возвращает `started` / `continued` / `skipped`. Для `done` и `failed` возвращается `skipped`, поля строки не меняются.
+- HTTP и воркер будут вызывать `RequestLifecycle` (`backend/app/services/lifecycle.py`), а не матрицу напрямую.
+- Проверка: в контейнере `queue-api:dev` прогнаны разрешённые переходы, продолжение `processing`, пропуск терминальных статусов и матрица запрещённых пар; запрещённый переход не меняет строку.
 
 ### Этап 3. HTTP API
 
