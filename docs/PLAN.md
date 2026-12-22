@@ -254,7 +254,7 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 - Отдельные состояния: скелетон загрузки, пустой список (в том числе для фильтра), ошибка сети с повтором.
 - Проверка: `npm run typecheck` и `npm run build` проходят. Живой сценарий в браузере — на этапе 10 после подъёма `web`.
 
-### Этап 8. Запуск одной командой
+### Этап 8. Запуск одной командой ✅ выполнено
 
 Результат: `docker compose up --build` поднимает UI, API, PostgreSQL, Redis и воркер без ручных шагов; миграция запускается отдельным `docker-compose.migrations.yml` (сеть `queue_net`, настройки БД из общего `.env`).
 
@@ -264,6 +264,12 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 4. Compose-сервисы `db`, `redis`, `api`, `worker`, `web` с ожиданием готовности зависимостей.
 5. Порты: UI `8080`, API `8000`, PostgreSQL `5432`, Redis `6379`.
 6. Пароль и URL только из переменных, значения стенда — в `.env.example`.
+
+Фактическая реализация и решения:
+- Основной `docker-compose.yml` и override были заложены на этапе 1; на этом этапе стенд доведён до рабочего состояния: схема уже накатывается отдельной миграцией, фронтенд собирается на хосте в `frontend/dist`.
+- Порядок запуска с нуля: скопировать `.env.example` → `.env`, `npm run build` в `frontend`, поднять `db`, выполнить `docker compose -f docker-compose.migrations.yml run --rm migrate`, затем `docker compose up --build`. Миграция намеренно не встроена в `up`, как требует план.
+- `web` ждёт healthy API, раздаёт SPA и проксирует `/api` на `api:8000`. Браузер открывает только `http://localhost:8080`.
+- Проверка: все пять сервисов подняты; `GET http://localhost:8080/` → 200; статика `/assets/...` → 200; `POST/GET` через nginx → 201 и затем `done`; `/docs` на порту 8000 → 200.
 
 ### Этап 9. Тесты
 
