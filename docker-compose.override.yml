@@ -1,0 +1,16 @@
+# Локальная разработка (подхватывается автоматически при `docker compose up`).
+# Монтируем ТОЛЬКО ./backend/app, а не весь ./backend:
+#   - Dockerfile, pyproject.toml, poetry.lock, requirements.lock не попадают в /app;
+#   - виртуальное окружение лежит в /opt/venv и не перекрывается монтированием.
+# Для production запускать с явным -f docker-compose.yml (override не применяется).
+name: queue
+
+services:
+  api:
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]
+    volumes:
+      - ./backend/app:/app/app:ro
+
+  worker:
+    volumes:
+      - ./backend/app:/app/app:ro

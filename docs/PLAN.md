@@ -91,6 +91,14 @@ Nginx в контейнере `web` раздаёт сборку и прокси�
 
 Порты: UI `8080`, API `8000`, Postgres `5432`, Redis `6379`.
 
+### Docker: принятые решения
+
+- Единственный Dockerfile — `backend/Dockerfile` (контекст сборки `./backend`), таргеты `poetry`, `deps`, `runtime`, `migrations`. Корневой `Dockerfile` удалён как дубликат и не использовался compose-файлами.
+- `runtime` работает от непривилегированного пользователя `app` и содержит `HEALTHCHECK` на `GET /health`; в `docker-compose.yml` healthcheck не дублируется. Таргет `migrations` наследует `runtime` и на время миграций переключается на `root`.
+- `docker-compose.yml` — production-вариант: код зашивается в образ через `COPY app ./app`, исходники в `api` и `worker` не монтируются.
+- `docker-compose.override.yml` — локальная разработка, подхватывается автоматически при `docker compose up`: монтируется только `./backend/app:/app/app:ro`, поэтому `Dockerfile`, `pyproject.toml`, `poetry.lock` и `requirements.lock` не попадают в `/app`, а `/opt/venv` не перекрывается. Для `api` включается `uvicorn --reload`; воркер ARQ после правок перезапускается вручную. Production-запуск — явно с `-f`: `docker compose -f docker-compose.yml up --build -d`.
+- Отдельного Dockerfile для nginx нет: сервис `web` использует `nginx:alpine` и монтирует `frontend/nginx.conf` и собранный `frontend/dist` (read-only). Сборка фронтенда выполняется на хосте до запуска.
+
 ## Тесты
 
 Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (БД и Redis из compose). Сон воркера в тестах отключён через env.
@@ -205,7 +213,7 @@ Pytest в `backend/tests`. Прогон: `docker compose run --rm api pytest` (�
 
 1. Образ API на Python 3.12 (таргет `runtime`), старт: uvicorn. Миграция — таргет `migrations`, `alembic upgrade head`.
 2. Воркер из того же образа, другая команда.
-3. Образ `web`: сборка фронтенда и nginx, прокси `/api` на API.
+3. Сервис `web`: `nginx:alpine` (без собственного Dockerfile), раздача `frontend/dist` и прокси `/api` на API.
 4. Compose-сервисы `db`, `redis`, `api`, `worker`, `web` с ожиданием готовности зависимостей.
 5. Порты: UI `8080`, API `8000`, PostgreSQL `5432`, Redis `6379`.
 6. Пароль и URL только из переменных, значения стенда — в `.env.example`.
