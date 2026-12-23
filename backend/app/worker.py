@@ -44,6 +44,17 @@ async def perform_work(request_id: UUID) -> None:
     return None
 
 
+async def sleep_before_claim() -> None:
+    """Ждёт перед автозахватом queued, чтобы статус можно было сменить кнопкой.
+
+    Строку на это время не блокируем: иначе PATCH не сможет записаться.
+    """
+
+    delay = get_settings().QUEUE_DELAY_SECONDS
+    if delay > 0:
+        await asyncio.sleep(delay)
+
+
 async def sleep_before_work() -> None:
     settings = get_settings()
     low = min(settings.WORK_MIN_SECONDS, settings.WORK_MAX_SECONDS)
@@ -63,6 +74,19 @@ async def process_request(ctx: dict, request_id: str) -> None:
     job_try = int(ctx.get("job_try", 1))
     request_uuid = UUID(request_id)
     session_factory = get_session_factory()
+
+    async with session_factory() as session:
+        row = await _lock_request(session, request_uuid)
+        if row is None:
+            logger.warning("Обращение %s не найдено, задача пропущена", request_id)
+            await session.rollback()
+            return
+
+        waiting_in_queue = row.status == RequestStatus.QUEUED
+        await session.rollback()
+
+    if waiting_in_queue:
+        await sleep_before_claim()
 
     async with session_factory() as session:
         row = await _lock_request(session, request_uuid)

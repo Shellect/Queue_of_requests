@@ -41,6 +41,7 @@ def disable_sleep(monkeypatch: pytest.MonkeyPatch) -> None:
         return None
 
     monkeypatch.setattr(worker, "sleep_before_work", _no_sleep)
+    monkeypatch.setattr(worker, "sleep_before_claim", _no_sleep)
 
 
 async def test_last_attempt_marks_failed_with_reason(

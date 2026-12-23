@@ -124,6 +124,13 @@ export function describeRequestError(error: unknown): string {
     if (error.status === 404) {
       return 'Обращение не найдено. Возможно, оно было удалено.';
     }
+    if (error.status === 409) {
+      const detail = isRecord(error.payload) ? error.payload.detail : null;
+      if (typeof detail === 'string' && detail.trim()) {
+        return detail.trim();
+      }
+      return 'Этот переход статуса сейчас недопустим. Обновите карточку и попробуйте снова.';
+    }
     if (error.status === 502 || error.status === 503 || error.status === 504) {
       return 'Сервис временно недоступен. Попробуйте ещё раз через несколько секунд.';
     }

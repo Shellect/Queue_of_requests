@@ -27,6 +27,7 @@ interface RequestListProps {
   onPageChange: (page: number) => void;
   onRefresh: () => void;
   onOpen: (request: RequestItem) => void;
+  onStatusChanged: (request: RequestItem) => void;
   onShowAll: () => void;
   onFocusCreate: () => void;
 }
@@ -103,6 +104,7 @@ export function RequestList({
   onPageChange,
   onRefresh,
   onOpen,
+  onStatusChanged,
   onShowAll,
   onFocusCreate,
 }: RequestListProps) {
@@ -216,7 +218,11 @@ export function RequestList({
             <ul className="request-list" aria-label="Список обращений">
               {items.map((request) => (
                 <li key={request.id}>
-                  <RequestCard request={request} onOpen={onOpen} />
+                  <RequestCard
+                    request={request}
+                    onOpen={onOpen}
+                    onStatusChanged={onStatusChanged}
+                  />
                 </li>
               ))}
             </ul>

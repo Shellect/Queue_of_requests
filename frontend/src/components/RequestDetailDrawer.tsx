@@ -11,6 +11,7 @@ import {
   LoaderIcon,
   RefreshIcon,
 } from './Icons';
+import { StatusActions } from './StatusActions';
 import { StatusBadge } from './StatusBadge';
 
 interface RequestDetailDrawerProps {
@@ -18,6 +19,7 @@ interface RequestDetailDrawerProps {
   initialRequest: RequestItem | null;
   onClose: () => void;
   onUpdate: (request: RequestItem) => void;
+  onStatusChanged: (request: RequestItem) => void;
 }
 
 type FlowState = 'done' | 'current' | 'pending' | 'error';
@@ -106,8 +108,9 @@ export function RequestDetailDrawer({
   initialRequest,
   onClose,
   onUpdate,
+  onStatusChanged,
 }: RequestDetailDrawerProps) {
-  const { detail, isLoading, loadError, refreshError, retry } = useRequestDetail(
+  const { detail, isLoading, loadError, refreshError, retry, replaceDetail } = useRequestDetail(
     requestId,
     initialRequest,
     onUpdate,
@@ -310,6 +313,14 @@ export function RequestDetailDrawer({
                 </h3>
                 <ProgressFlow status={detail.status} />
               </section>
+
+              <StatusActions
+                request={detail}
+                onChanged={(updated) => {
+                  replaceDetail(updated);
+                  onStatusChanged(updated);
+                }}
+              />
 
               <dl className="meta-grid">
                 <div className="meta-grid__item">

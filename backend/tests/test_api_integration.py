@@ -76,4 +76,64 @@ async def test_openapi_contains_request_paths(client: AsyncClient) -> None:
     paths = (await client.get("/openapi.json")).json()["paths"]
     assert "/api/requests" in paths
     assert "/api/requests/{request_id}" in paths
+    assert "patch" in paths["/api/requests/{request_id}"]
     assert "/health" in paths
+
+
+async def test_patch_status_follows_allowed_transitions(client: AsyncClient) -> None:
+    created = (
+        await client.post("/api/requests", json={"title": "manual", "description": ""})
+    ).json()
+    request_id = created["id"]
+
+    processing = await client.patch(
+        f"/api/requests/{request_id}", json={"status": "processing"}
+    )
+    assert processing.status_code == 200
+    assert processing.json()["status"] == "processing"
+
+    done = await client.patch(f"/api/requests/{request_id}", json={"status": "done"})
+    assert done.status_code == 200
+    assert done.json()["status"] == "done"
+    assert done.json()["error_reason"] is None
+
+
+async def test_patch_failed_writes_reason(client: AsyncClient) -> None:
+    created = (
+        await client.post("/api/requests", json={"title": "broken", "description": ""})
+    ).json()
+    request_id = created["id"]
+
+    await client.patch(f"/api/requests/{request_id}", json={"status": "processing"})
+    failed = await client.patch(
+        f"/api/requests/{request_id}",
+        json={"status": "failed", "error_reason": "Оператор остановил обработку"},
+    )
+
+    assert failed.status_code == 200
+    body = failed.json()
+    assert body["status"] == "failed"
+    assert body["error_reason"] == "Оператор остановил обработку"
+
+
+async def test_patch_forbidden_transition_returns_409(client: AsyncClient) -> None:
+    created = (
+        await client.post("/api/requests", json={"title": "skip", "description": ""})
+    ).json()
+
+    response = await client.patch(
+        f"/api/requests/{created['id']}", json={"status": "done"}
+    )
+
+    assert response.status_code == 409
+    assert "queued" in response.json()["detail"]
+    card = await client.get(f"/api/requests/{created['id']}")
+    assert card.json()["status"] == "queued"
+
+
+async def test_patch_missing_request_returns_404(client: AsyncClient) -> None:
+    response = await client.patch(
+        "/api/requests/00000000-0000-0000-0000-000000000001",
+        json={"status": "processing"},
+    )
+    assert response.status_code == 404

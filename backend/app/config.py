@@ -10,8 +10,10 @@ class Settings(BaseSettings):
 
     DATABASE_URL: str
     REDIS_URL: str
-    WORK_MIN_SECONDS: float = 2.0
-    WORK_MAX_SECONDS: float = 5.0
+    # Пауза до автоперехода queued → processing: окно для ручной кнопки.
+    QUEUE_DELAY_SECONDS: float = 20.0
+    WORK_MIN_SECONDS: float = 30.0
+    WORK_MAX_SECONDS: float = 45.0
     MAX_TRIES: int = 3
     # Стендовый переключатель для ручной проверки failed: не поле API.
     WORKER_FORCE_ERROR: bool = False

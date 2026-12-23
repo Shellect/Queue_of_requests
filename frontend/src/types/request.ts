@@ -26,6 +26,11 @@ export interface CreateRequestPayload {
   description: string;
 }
 
+export interface UpdateRequestStatusPayload {
+  status: RequestStatus;
+  error_reason?: string;
+}
+
 export const STATUS_LABELS: Record<RequestStatus, string> = {
   queued: 'В очереди',
   processing: 'В обработке',

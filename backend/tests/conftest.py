@@ -11,6 +11,7 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import text
 
 # Сон воркера в тестах выключен через env, как требует план.
+os.environ["QUEUE_DELAY_SECONDS"] = "0"
 os.environ["WORK_MIN_SECONDS"] = "0"
 os.environ["WORK_MAX_SECONDS"] = "0"
 os.environ["TESTING"] = "1"

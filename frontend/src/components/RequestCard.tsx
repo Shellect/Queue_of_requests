@@ -2,14 +2,16 @@ import type { RequestItem } from '../types/request';
 import { STATUS_LABELS } from '../types/request';
 import { formatCardDate, shortId } from '../utils/format';
 import { AlertTriangleIcon, ArrowUpRightIcon } from './Icons';
+import { StatusActions } from './StatusActions';
 import { StatusBadge } from './StatusBadge';
 
 interface RequestCardProps {
   request: RequestItem;
   onOpen: (request: RequestItem) => void;
+  onStatusChanged: (request: RequestItem) => void;
 }
 
-export function RequestCard({ request, onOpen }: RequestCardProps) {
+export function RequestCard({ request, onOpen, onStatusChanged }: RequestCardProps) {
   const description = request.description.trim();
   const errorPreview = request.error_reason?.trim();
 
@@ -56,6 +58,7 @@ export function RequestCard({ request, onOpen }: RequestCardProps) {
           </span>
         </span>
       </button>
+      <StatusActions request={request} onChanged={onStatusChanged} compact />
     </article>
   );
 }

@@ -7,7 +7,7 @@ import { RequestList } from './components/RequestList';
 import { StatusFilter } from './components/StatusFilter';
 import { Toast } from './components/Toast';
 import { useRequestList } from './hooks/useRequestList';
-import type { CreateRequestPayload, RequestItem } from './types/request';
+import { STATUS_LABELS, type CreateRequestPayload, type RequestItem } from './types/request';
 
 interface ToastState {
   id: number;
@@ -77,6 +77,20 @@ export default function App() {
       );
     },
     [applyItemUpdate],
+  );
+
+  const handleStatusChanged = useCallback(
+    (updated: RequestItem) => {
+      handleItemUpdate(updated);
+      // После смены статуса обращение может уйти из текущей выборки фильтра.
+      refresh();
+      setToast({
+        id: Date.now(),
+        title: 'Статус обновлён',
+        detail: `«${updated.title}» переведено в статус «${STATUS_LABELS[updated.status]}».`,
+      });
+    },
+    [handleItemUpdate, refresh],
   );
 
   const handleFocusCreate = useCallback(() => {
@@ -186,6 +200,7 @@ export default function App() {
               onPageChange={changePage}
               onRefresh={refresh}
               onOpen={handleOpen}
+              onStatusChanged={handleStatusChanged}
               onShowAll={showAll}
               onFocusCreate={handleFocusCreate}
             />
@@ -207,6 +222,7 @@ export default function App() {
           initialRequest={selectedRequest}
           onClose={handleCloseDetail}
           onUpdate={handleItemUpdate}
+          onStatusChanged={handleStatusChanged}
         />
       )}
 

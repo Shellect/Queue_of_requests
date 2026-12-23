@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db import get_session
 from app.domain.status import RequestStatus
 from app.queue import QueuePort, QueueUnavailable
-from app.schemas import RequestCreate, RequestListResponse, RequestRead
+from app.schemas import RequestCreate, RequestListResponse, RequestRead, RequestStatusUpdate
 from app.services.requests import RequestService
 
 router = APIRouter(prefix="/api/requests", tags=["requests"])
@@ -61,6 +61,16 @@ async def list_requests(
 @router.get("/{request_id}", response_model=RequestRead)
 async def get_request(request_id: UUID, session: SessionDep) -> RequestRead:
     row = await RequestService(session).get(request_id)
+    if row is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Обращение не найдено")
+    return RequestRead.model_validate(row)
+
+
+@router.patch("/{request_id}", response_model=RequestRead)
+async def update_request_status(
+    request_id: UUID, payload: RequestStatusUpdate, session: SessionDep
+) -> RequestRead:
+    row = await RequestService(session).change_status(request_id, payload)
     if row is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Обращение не найдено")
     return RequestRead.model_validate(row)

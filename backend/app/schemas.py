@@ -30,6 +30,15 @@ class RequestCreate(BaseModel):
     description: DescriptionStr = ""
 
 
+class RequestStatusUpdate(BaseModel):
+    """Смена статуса с клиента. Допустимость перехода проверяет домен."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    status: RequestStatus
+    error_reason: DescriptionStr | None = None
+
+
 class RequestRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 

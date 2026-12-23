@@ -3,6 +3,7 @@ import type {
   RequestItem,
   RequestListResponse,
   StatusFilterValue,
+  UpdateRequestStatusPayload,
 } from '../types/request';
 
 /**
@@ -121,4 +122,16 @@ export function createRequest(
 
 export function fetchRequest(id: string, signal?: AbortSignal): Promise<RequestItem> {
   return request<RequestItem>(`/requests/${encodeURIComponent(id)}`, { signal });
+}
+
+export function updateRequestStatus(
+  id: string,
+  payload: UpdateRequestStatusPayload,
+  signal?: AbortSignal,
+): Promise<RequestItem> {
+  return request<RequestItem>(`/requests/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+    signal,
+  });
 }

@@ -10,6 +10,7 @@ export interface RequestDetailController {
   loadError: string | null;
   refreshError: string | null;
   retry: () => void;
+  replaceDetail: (request: RequestItem) => void;
 }
 
 /**
@@ -120,5 +121,12 @@ export function useRequestDetail(
     setRetryToken((token) => token + 1);
   }, []);
 
-  return { detail, isLoading, loadError, refreshError, retry };
+  const replaceDetail = useCallback((request: RequestItem) => {
+    detailRef.current = request;
+    setDetail(request);
+    setRefreshError(null);
+    onUpdateRef.current(request);
+  }, []);
+
+  return { detail, isLoading, loadError, refreshError, retry, replaceDetail };
 }
